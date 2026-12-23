@@ -54,7 +54,7 @@ pub fn read_cr3() -> u64 {
 // (PICs), remapping hardware IRQs to the configured interrupt offsets.
 //
 // Finally, we execute sti to enable hardware interrupts.
-pub fn init() {
+pub fn interrupt_init() {
     gdt_init();
 
     let selector = read_cs();

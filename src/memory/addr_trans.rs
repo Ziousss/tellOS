@@ -1,4 +1,4 @@
-use crate::read_cr3;
+use crate::interrupts_handler::read_cr3;
 
 const ADDR_MASK: u64 = 0x000F_FFFF_FFFF_F000;
 
@@ -10,7 +10,7 @@ pub fn addr_translation(virt: u64) -> Option<u64> {
     let offset = virt & 0xfff;
 
     let cr3 = read_cr3();
-    let mut p1_entry;
+    let p1_entry;
 
     unsafe {
         let p4_entry = read_entry(cr3, p4_index)?;

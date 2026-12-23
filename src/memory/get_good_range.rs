@@ -1,13 +1,15 @@
-use crate::{memory::{get_kernel_end, get_range, multiboot_mem::{MemoryMap, parse_memory_struct}}, println};
+use crate::{
+    memory::{Range, get_kernel_end, get_range, multiboot_mem::parse_memory_struct},
+    println,
+};
 
-pub fn memory_init(multiboot_info: u64) -> Result<(), ()> {
+pub fn get_good_range(multiboot_info: u64) -> Option<Range> {
     let mbi_ptr = multiboot_info as *const u32;
     let total_size = unsafe { mbi_ptr.read_unaligned() };
-    
+
     let res = parse_memory_struct(mbi_ptr, total_size);
     if res.is_none() {
-        println!("res is none");
-        return Err(());
+        return None;
     }
 
     let memory_array = res.unwrap();
@@ -16,10 +18,12 @@ pub fn memory_init(multiboot_info: u64) -> Result<(), ()> {
     let kernel_end = get_kernel_end();
 
     let usable_range = get_range(&memory_array, kernel_end, boot_info_end);
-    if usable_range.is_none(){
-        println!("usable_range is none");
-        return Err(())
+    if usable_range.is_none() {
+        println!("No usable_range found.");
+        return None;
     }
 
-    Ok(())
+    let range = usable_range.unwrap();
+
+    Some(range)
 }

@@ -1,9 +1,13 @@
 #![no_std]
 #![feature(abi_x86_interrupt)]
 
-use core::{arch::asm, panic};
+use core::arch::asm;
 
-use crate::{interrupts_handler::read_cr3, memory::memory_init, vga_buffer::clear_screen};
+use crate::{
+    interrupts_handler::interrupt_init,
+    memory::{get_good_range, initialise_frame_alloc},
+    vga_buffer::clear_screen,
+};
 
 mod interrupts_handler;
 mod memory;
@@ -17,19 +21,21 @@ pub extern "C" fn rust_init(multiboot_info: u64) {
     // First thing to do!
     clear_screen();
 
-    let res = memory_init(multiboot_info);
-    if res == Err(()) {
-        println!("Error in mutliboot_init");
-        panic!()
+    let Some(range) = get_good_range(multiboot_info) else {
+        println!("Could not find a usable memory range.");
+        return;
+    };
+
+    if let Err(_error) = initialise_frame_alloc(range) {
+        println!("Could not initialise frame allocator.");
+        return;
     }
 
+    interrupt_init();
+
+    println!("Memory allocator initialised");
     println!("Kernel ready to use!!");
-
-    loop {
-        unsafe {
-            asm!("hlt", options(nomem, nostack, preserves_flags));
-        }
-    }
+    terminal::run();
 }
 
 #[panic_handler]
