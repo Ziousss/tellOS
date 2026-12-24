@@ -4,10 +4,12 @@ use multiboot_mem::MemoryMap;
 mod addr_trans;
 mod frame_alloc;
 mod get_good_range;
+mod heap;
 mod multiboot_mem;
 
 pub use frame_alloc::{allocate_frame, free_frame, initialise_frame_alloc};
 pub use get_good_range::get_good_range;
+pub use heap::kernel_heap_allocator;
 
 const MAPPED_LIMIT: u64 = 0x800000;
 const ONE_MIB_FLOOR: u64 = 0x100000;

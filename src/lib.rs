@@ -5,7 +5,7 @@ use core::arch::asm;
 
 use crate::{
     interrupts_handler::interrupt_init,
-    memory::{get_good_range, initialise_frame_alloc},
+    memory::{get_good_range, initialise_frame_alloc, kernel_heap_allocator},
     vga_buffer::clear_screen,
 };
 
