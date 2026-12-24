@@ -50,7 +50,7 @@ pub fn read_cr3() -> u64 {
 // Initialises the Interrupt Descriptor Table (IDT) and configures
 // the interrupt handlers.
 //
-// Then initialises a chained Programmable Interrupt Controllers
+// Then initialises chained Programmable Interrupt Controllers
 // (PICs), remapping hardware IRQs to the configured interrupt offsets.
 //
 // Finally, we execute sti to enable hardware interrupts.

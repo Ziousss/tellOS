@@ -30,7 +30,7 @@ pub fn run() {
     let mut line_struct = Line::new();
     prompt();
 
-    //Waiting for something to happen.
+    // Waiting for something to happen.
     loop {
         unsafe {
             asm!("hlt", options(nomem, nostack, preserves_flags));
@@ -46,7 +46,7 @@ fn prompt() {
     print!("tellOS-Terminal: ");
 }
 
-// Here to handle special input such that 0x08 (del), etc.
+// Here to handle special input such as 0x08 (del), etc.
 fn handle_key(c: u8, line_struct: &mut Line) {
     if c == 0x1B {
         line_struct.alt_pending = true;
@@ -96,11 +96,9 @@ fn handle_alt(value: u8, line_struct: &mut Line) {
     match value {
         0x08 => {
             while line_struct.len > 0 && line_struct.buf[line_struct.len - 1] == b' ' {
-                // skip trailing spaces
                 delete_last(line_struct);
             }
             while line_struct.len > 0 && line_struct.buf[line_struct.len - 1] != b' ' {
-                // delete the word
                 delete_last(line_struct);
             }
         }
@@ -128,23 +126,23 @@ fn command_handle(line_struct: &mut Line) {
     println!();
 
     match (command, arg_1, arg_2) {
-        // Uptime handle
+        // Uptime handler
         (Some("uptime"), Some(_), _) => println!("uptime takes no argument"),
         (Some("uptime"), None, None) => uptime_builtin(),
 
-        // Help handle
+        // Help handler
         (Some("help"), None, None) => help_builtin(),
         (Some("help"), Some(_), _) => println!("help takes no argument."),
 
-        // Echo handle
+        // Echo handler
         (Some("echo"), None, None) => println!("echo takes at least one argument"),
         (Some("echo"), Some(_), _) => echo_builtin(original),
 
-        // Clear handle
+        // Clear handler
         (Some("clear"), None, None) => clear_builtin(),
         (Some("clear"), _, _) => println!("clear takes no argument"),
 
-        //crash test
+        // Crash test
         (Some("crash"), _, _) => crash_builtin(),
         (Some(other), _, _) => println!("{}: command not found", other),
         (None, _, _) => {}

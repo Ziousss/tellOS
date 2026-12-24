@@ -71,7 +71,10 @@ static HEAP: Mutex<HeapState> = Mutex::new(HeapState {
     }; MAX_PAGES],
 });
 
-// In the scenario with one page available and 0 in heap
+// This function gives us access to some kind of heap for the kernel.
+//
+// Currently, it allocates anything under 4096 bytes and has limitations
+// regarding the maximum number of pages and blocks in pages.
 pub fn kernel_heap_allocator(requested_size: u64, alignment: u64) -> Option<u64> {
     if alignment == 0
         || requested_size == 0
@@ -79,18 +82,16 @@ pub fn kernel_heap_allocator(requested_size: u64, alignment: u64) -> Option<u64>
         || !alignment.is_power_of_two()
         || alignment > PAGE_SIZE
     {
-        println!("One of the condition did not get satified.");
+        println!("One of the conditions was not satisfied.");
         return None;
     }
 
     let mut heap = HEAP.lock();
 
-    // Looking first for available space in an older page
     if let Some(block_address) = find_free_block(&mut heap, requested_size, alignment) {
         return Some(block_address);
     };
 
-    // No space found, allocate a new page if possible
     if heap.page_counter >= MAX_PAGES {
         println!("Not enough space in blocks for this allocation and MAX_PAGES has been reached.");
         return None;
@@ -113,6 +114,7 @@ pub fn kernel_heap_allocator(requested_size: u64, alignment: u64) -> Option<u64>
     None
 }
 
+// Returns the address of an available block of this size or None if not found.
 fn find_free_block(heap: &mut HeapState, req_size: u64, alignment: u64) -> Option<u64> {
     for page_index in 0..heap.page_counter {
         let page = &mut heap.pages[page_index];
@@ -185,6 +187,13 @@ fn check_block(block: &Block, req_size: u64, alignment: u64) -> Option<u64> {
     Some(allocation_start)
 }
 
+// This function lets us free memory we won't further need.
+//
+// It implements a basic free system based on a boolean held
+// by the blocks themselves.
+//
+// It also implements a basic consolidation system and can free
+// an empty page except when it is the only page.
 pub fn kernel_heap_free(address: u64) -> Result<(), &'static str> {
     let mut heap = HEAP.lock();
 
@@ -227,6 +236,11 @@ pub fn kernel_heap_free(address: u64) -> Result<(), &'static str> {
 
     cur_page.blocks[block_index].allocated = false;
 
+    // This loop handles the consolidation.
+    //
+    // It goes through the nearby blocks of the one being freed
+    // and then checks if they are already free. If so, we consolidate
+    // and start again for new blocks. If not, end the loop.
     let mut current_index = block_index;
     loop {
         let current = cur_page.blocks[current_index];

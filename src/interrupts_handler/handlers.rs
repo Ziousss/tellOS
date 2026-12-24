@@ -1,5 +1,5 @@
-// This file contains all the function to handle the
-// different interrupt the OS might encounter.
+// This file contains all the functions to handle the
+// different interrupts the OS might encounter.
 
 use super::interrupt_table::InterruptStackFrame;
 use crate::{
@@ -14,9 +14,12 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering}
 
 static TIMER: AtomicU64 = AtomicU64::new(0);
 
+// A key interrupt produces a new element in a ring buffer that
+// the terminal consumes.
 static HEAD: AtomicUsize = AtomicUsize::new(0);
 static TAIL: AtomicUsize = AtomicUsize::new(0);
 static BUFFER: [AtomicU8; BUFFER_SIZE] = [const { AtomicU8::new(0) }; BUFFER_SIZE];
+
 static SCANCODE_TO_LOWER_ASCII: [u8; 128] = build_lower_table();
 static SCANCODE_TO_UPPER_ASCII: [u8; 128] = build_caps_table();
 
@@ -195,13 +198,12 @@ pub fn end_of_interrupt(vector: u8) {
     }
 }
 
-// Creates a table linking "key press number" to letter.
-// This table is lower because it does not handle flags
+// Creates a table linking scan code to characters.
+// This table contains lowercase characters because it does not handle flags
 // such as SHIFT or CTRL.
 const fn build_lower_table() -> [u8; 128] {
     let mut t = [0u8; 128];
 
-    // each row starts at a known scancode
     let rows: [(usize, &[u8]); 4] = [
         (0x02, b"1234567890-="),
         (0x10, b"qwertyuiop[]"),
@@ -229,7 +231,6 @@ const fn build_lower_table() -> [u8; 128] {
 const fn build_caps_table() -> [u8; 128] {
     let mut t = [0u8; 128];
 
-    // each row starts at a known scancode
     let rows: [(usize, &[u8]); 4] = [
         (0x02, b"!@#$%^&*()_+"),
         (0x10, b"QWERTYUIOP{}"),

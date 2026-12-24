@@ -1,6 +1,4 @@
-// use crate::memory::MAPPED_LIMIT;
-
-use crate::memory::Range;
+use crate::memory::{Range, get_good_range};
 use spin::Mutex;
 
 const FRAME_SIZE: u64 = 4096;
@@ -13,13 +11,18 @@ struct FrameAllocator {
     bitmap: [u8; BITMAP_BYTES],
 }
 
+// For the bitmap, 1 means used, 0 means free.
 static FRAME_ALLOCATOR: Mutex<FrameAllocator> = Mutex::new(FrameAllocator {
     range: Range { start: 0, end: 0 },
     total_frames: 0,
     bitmap: [0; BITMAP_BYTES],
 });
 
-pub fn initialise_frame_alloc(range: Range) -> Result<(), &'static str> {
+pub fn initialise_frame_alloc(multiboot_info: u64) -> Result<(), &'static str> {
+    let Some(range) = get_good_range(multiboot_info) else {
+        return Err("Could not find a usable memory range.");
+    };
+
     if range.start >= range.end {
         return Err("empty or invalid memory range");
     }

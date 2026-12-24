@@ -41,7 +41,7 @@ check_cpuid:
     pushfd
     pop eax
 
-    ; Store te initial flags for restoration later
+    ; Store the initial flags for restoration later
     mov ecx, eax
 
     ; Flip the 'CPUID' bit

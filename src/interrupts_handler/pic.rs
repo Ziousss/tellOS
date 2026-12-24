@@ -1,8 +1,8 @@
 // This file handles the "creation" and initialisation of
-// Programmable Interrupt Controllers (PIC) and chained PIC
+// Programmable Interrupt Controllers (PICs) and chained PICs
 // to allow the use of slave command and data.
 //
-// PIC are crucial as they are the way to handle hardware interrupt..
+// PICs are crucial as they are the way to handle hardware interrupts.
 use core::arch::asm;
 
 pub(super) const MASTER_COMMAND: u16 = 0x20;

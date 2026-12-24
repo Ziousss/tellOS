@@ -4,9 +4,7 @@
 use core::arch::asm;
 
 use crate::{
-    interrupts_handler::interrupt_init,
-    memory::{get_good_range, initialise_frame_alloc},
-    vga_buffer::clear_screen,
+    interrupts_handler::interrupt_init, memory::initialise_frame_alloc, vga_buffer::clear_screen,
 };
 
 mod interrupts_handler;
@@ -14,19 +12,12 @@ mod memory;
 mod terminal;
 mod vga_buffer;
 
-// This is the main rust function.
-// It is called at the end of the assembly code.
+// Main Rust function, called at the end of the assembly code.
 #[unsafe(no_mangle)]
 pub extern "C" fn rust_init(multiboot_info: u64) {
-    // First thing to do!
     clear_screen();
 
-    let Some(range) = get_good_range(multiboot_info) else {
-        println!("Could not find a usable memory range.");
-        return;
-    };
-
-    if let Err(_error) = initialise_frame_alloc(range) {
+    if let Err(_error) = initialise_frame_alloc(multiboot_info) {
         println!("Could not initialise frame allocator.");
         return;
     }

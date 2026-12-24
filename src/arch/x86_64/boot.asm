@@ -26,7 +26,7 @@ section .text
 bits 32
 
 start:
-    mov [multiboot_ptr], ebx ; Saves info given by multiboot into an unsued register.
+    mov [multiboot_ptr], ebx ; Saves info given by multiboot into an unused register.
     mov esp, boot_stack_top
 
     call check_multiboot

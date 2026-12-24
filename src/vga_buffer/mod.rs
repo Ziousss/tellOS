@@ -1,4 +1,4 @@
-// This file purpose's is mainly to handle write macros.
+// This file's purpose is mainly to handle printing macros.
 
 use colour::{Colour, VgaAttribute};
 use core::fmt;

@@ -1,5 +1,5 @@
-// This file is here mainly to handle interrupt 8: double fault
-// We need to give a safe stack to use to the CPU
+// This file mainly handles interrupt 8: double fault
+// We need to give a safe stack for the CPU to use.
 // We do this using the GDT
 
 use core::{arch::asm, cell::UnsafeCell};
@@ -26,7 +26,6 @@ const DATA_ACCESS: u8 = PRESENT | NON_SYSTEM | READ_WRITE;
 const KERNEL_CODE: u64 = descriptor(CODE_ACCESS, LONG_MODE);
 const KERNEL_DATA: u64 = descriptor(DATA_ACCESS, 0);
 
-// Some tests to make sure
 const _: () = assert!(KERNEL_CODE == 0x0020_9A00_0000_0000);
 const _: () = assert!(KERNEL_DATA == 0x0000_9200_0000_0000);
 
