@@ -1,5 +1,5 @@
 use crate::{
-    memory::{allocate_frame, heap},
+    memory::{allocate_frame, free_frame},
     println,
 };
 use spin::Mutex;
@@ -154,7 +154,7 @@ fn find_free_block(heap: &mut HeapState, req_size: u64, alignment: u64) -> Optio
                 page.block_counter += 1;
             }
 
-            return Some(allocation_start)
+            return Some(allocation_start);
         }
     }
 
@@ -183,4 +183,119 @@ fn check_block(block: &Block, req_size: u64, alignment: u64) -> Option<u64> {
     }
 
     Some(allocation_start)
+}
+
+pub fn kernel_heap_free(address: u64) -> Result<(), &'static str> {
+    let mut heap = HEAP.lock();
+
+    let mut tmp_index: Option<usize> = None;
+    for i in 0..heap.page_counter {
+        if heap.pages[i].frame_base + 4096 > address && heap.pages[i].frame_base <= address {
+            tmp_index = Some(i);
+            break;
+        }
+    }
+
+    if tmp_index == None {
+        return Err("This block is not contained in any tracked page.");
+    }
+
+    let page_index: usize = tmp_index.unwrap();
+    tmp_index = None;
+
+    for i in 0..heap.pages[page_index].block_counter {
+        if address == heap.pages[page_index].blocks[i].start_addr {
+            tmp_index = Some(i);
+        }
+    }
+
+    if tmp_index == None {
+        return Err("This address does not redirect to any block.");
+    }
+
+    let block_index = tmp_index.unwrap() as usize;
+
+    if address % (heap.pages[page_index].blocks[block_index].alignment) != 0 {
+        return Err("Address unaligned.");
+    }
+
+    let cur_page: &mut PageState = &mut heap.pages[page_index];
+
+    if !cur_page.blocks[block_index].allocated {
+        return Err("This block is not yet allocated so cannot be freed.");
+    }
+
+    cur_page.blocks[block_index].allocated = false;
+
+    let mut current_index = block_index;
+    loop {
+        let current = cur_page.blocks[current_index];
+        let mut merged = false;
+
+        for other_index in 0..cur_page.block_counter {
+            if other_index == current_index {
+                continue;
+            }
+
+            let other = cur_page.blocks[other_index];
+
+            if other.allocated {
+                continue;
+            }
+
+            let current_end = current.start_addr + current.length;
+            let other_end = other.start_addr + other.length;
+
+            if other_end == current.start_addr {
+                cur_page.blocks[current_index].start_addr = other.start_addr;
+                cur_page.blocks[current_index].length += other.length;
+            } else if current_end == other.start_addr {
+                cur_page.blocks[current_index].length += other.length;
+            } else {
+                continue;
+            }
+
+            for index in other_index..(cur_page.block_counter - 1) {
+                cur_page.blocks[index] = cur_page.blocks[index + 1];
+            }
+
+            cur_page.block_counter -= 1;
+
+            if other_index < current_index {
+                current_index -= 1;
+            }
+
+            merged = true;
+            break;
+        }
+
+        if !merged {
+            break;
+        }
+    }
+
+    let mut free_page_size = 0;
+
+    for i in 0..cur_page.block_counter {
+        if !cur_page.blocks[i].allocated {
+            free_page_size += cur_page.blocks[i].length;
+        }
+    }
+
+    let is_last_page = heap.page_counter == 1;
+    if free_page_size != PAGE_SIZE || is_last_page {
+        return Ok(());
+    }
+
+    // page is empty, we can free it.
+    if free_frame(heap.pages[page_index].frame_base).is_err() {
+        return Err("Could not free an empty frame.");
+    }
+
+    for index in page_index..(heap.page_counter - 1) {
+        heap.pages[index] = heap.pages[index + 1];
+    }
+    heap.page_counter -= 1;
+
+    Ok(())
 }

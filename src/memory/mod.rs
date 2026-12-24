@@ -10,6 +10,7 @@ mod multiboot_mem;
 pub use frame_alloc::{allocate_frame, free_frame, initialise_frame_alloc};
 pub use get_good_range::get_good_range;
 pub use heap::kernel_heap_allocator;
+pub use heap::kernel_heap_free;
 
 const MAPPED_LIMIT: u64 = 0x800000;
 const ONE_MIB_FLOOR: u64 = 0x100000;

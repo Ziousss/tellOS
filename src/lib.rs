@@ -5,7 +5,7 @@ use core::arch::asm;
 
 use crate::{
     interrupts_handler::interrupt_init,
-    memory::{get_good_range, initialise_frame_alloc, kernel_heap_allocator},
+    memory::{get_good_range, initialise_frame_alloc},
     vga_buffer::clear_screen,
 };
 
@@ -32,7 +32,6 @@ pub extern "C" fn rust_init(multiboot_info: u64) {
     }
 
     interrupt_init();
-
     println!("Memory allocator initialised");
     println!("Kernel ready to use!!");
     terminal::run();
