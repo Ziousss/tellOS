@@ -2,9 +2,13 @@
 #![feature(abi_x86_interrupt)]
 
 use core::arch::asm;
-
 use crate::{
-    interrupts_handler::interrupt_init, memory::initialise_frame_alloc, vga_buffer::clear_screen,
+    interrupts_handler::interrupt_init,
+    memory::{
+        allocate_physical_page, free_physical_page, page_alloc_init,
+        addr_translation, kernel_heap_allocator, kernel_heap_free, map_page, unmap_page,
+    },
+    vga_buffer::clear_screen,
 };
 
 mod interrupts_handler;
@@ -17,8 +21,8 @@ mod vga_buffer;
 pub extern "C" fn rust_init(multiboot_info: u64) {
     clear_screen();
 
-    if let Err(_error) = initialise_frame_alloc(multiboot_info) {
-        println!("Could not initialise frame allocator.");
+    if let Err(_error) = page_alloc_init(multiboot_info) {
+        println!("Could not initialise page allocator.");
         return;
     }
 

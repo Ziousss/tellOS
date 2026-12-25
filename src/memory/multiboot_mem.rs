@@ -1,7 +1,4 @@
-use crate::{
-    memory::MAX_RANGE,
-    println,
-};
+use crate::{memory::MAX_RANGE, println};
 
 const MULTIBOOT_TAG_TYPE_MMAP: u32 = 6;
 

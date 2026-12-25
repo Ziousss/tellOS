@@ -1,11 +1,9 @@
 use crate::{
-    memory::{allocate_frame, free_frame},
-    println,
+    memory::{allocate_physical_page, free_physical_page, PAGE_SIZE}, println,
 };
 use spin::Mutex;
 
-const PAGE_SIZE: u64 = 4096;
-const MAX_PAGES: usize = 10;
+const MAX_HEAP_PAGES: usize = 10;
 const MAX_BLOCK: usize = 256;
 
 #[derive(Clone, Copy)]
@@ -18,7 +16,7 @@ struct Block {
 
 #[derive(Clone, Copy)]
 struct PageState {
-    frame_base: u64,
+    page_base: u64,
     active: bool,
     block_counter: usize,
     blocks: [Block; MAX_BLOCK],
@@ -27,7 +25,7 @@ struct PageState {
 impl PageState {
     fn new(base: u64, alignment: u64) -> Self {
         Self {
-            frame_base: base,
+            page_base: base,
             active: true,
             block_counter: 1,
             blocks: [Block {
@@ -53,13 +51,13 @@ impl Block {
 
 struct HeapState {
     page_counter: usize,
-    pages: [PageState; MAX_PAGES],
+    pages: [PageState; MAX_HEAP_PAGES],
 }
 
 static HEAP: Mutex<HeapState> = Mutex::new(HeapState {
     page_counter: 0,
     pages: [PageState {
-        frame_base: 0,
+        page_base: 0,
         active: false,
         block_counter: 0,
         blocks: [Block {
@@ -68,7 +66,7 @@ static HEAP: Mutex<HeapState> = Mutex::new(HeapState {
             allocated: false,
             alignment: 0,
         }; MAX_BLOCK],
-    }; MAX_PAGES],
+    }; MAX_HEAP_PAGES],
 });
 
 // This function gives us access to some kind of heap for the kernel.
@@ -92,13 +90,13 @@ pub fn kernel_heap_allocator(requested_size: u64, alignment: u64) -> Option<u64>
         return Some(block_address);
     };
 
-    if heap.page_counter >= MAX_PAGES {
-        println!("Not enough space in blocks for this allocation and MAX_PAGES has been reached.");
+    if heap.page_counter >= MAX_HEAP_PAGES {
+        println!("Not enough space in blocks for this allocation and MAX_HEAP_PAGES has been reached.");
         return None;
     }
 
-    let Some(new_page) = allocate_frame() else {
-        println!("allocate_frame failed for new page in kernel_heap_allocator.");
+    let Some(new_page) = allocate_physical_page() else {
+        println!("allocate_physical_page failed in kernel_heap_allocator.");
         return None;
     };
 
@@ -199,7 +197,7 @@ pub fn kernel_heap_free(address: u64) -> Result<(), &'static str> {
 
     let mut tmp_index: Option<usize> = None;
     for i in 0..heap.page_counter {
-        if heap.pages[i].frame_base + 4096 > address && heap.pages[i].frame_base <= address {
+        if heap.pages[i].page_base + 4096 > address && heap.pages[i].page_base <= address {
             tmp_index = Some(i);
             break;
         }
@@ -302,8 +300,8 @@ pub fn kernel_heap_free(address: u64) -> Result<(), &'static str> {
     }
 
     // page is empty, we can free it.
-    if free_frame(heap.pages[page_index].frame_base).is_err() {
-        return Err("Could not free an empty frame.");
+    if free_physical_page(heap.pages[page_index].page_base).is_err() {
+        return Err("Could not free an empty physical page.");
     }
 
     for index in page_index..(heap.page_counter - 1) {

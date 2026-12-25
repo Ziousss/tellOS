@@ -8,7 +8,7 @@ This is a learning project and is still under development.
 
 - 32-bit boot setup and transition to 64-bit long mode.
 - Basic page tables with identity-mapped memory for the kernel's current address range.
-- Multiboot2 memory-map parsing and a frame allocator for the selected usable range.
+- Multiboot2 memory-map parsing and a physical-page allocator for the selected usable ranges.
 - A basic kernel heap allocator with allocation and free operations.
 - GDT, TSS, IDT, PIC, and PIT initialization.
 - Basic CPU exception reporting, timer ticks, and keyboard input.
@@ -81,7 +81,7 @@ This runs `cargo clean` and removes the `build` directory and `qemu.log`.
 ## Project layout
 
 - `src/arch/x86_64/` — boot assembly, linker script, and GRUB configuration.
-- `src/memory/` — Multiboot2 memory-map parsing, physical frame allocation, address translation, and kernel heap code.
+- `src/memory/` — Multiboot2 memory-map parsing, physical-page allocation, address translation, and kernel heap code.
 - `src/interrupts_handler/` — GDT, IDT, PIC/PIT setup, and interrupt handlers.
 - `src/terminal/` — terminal input and built-in commands.
 - `src/vga_buffer/` — VGA text-mode output and printing macros.

@@ -6,6 +6,7 @@ global check_long_mode
 global setup_page_tables
 global enable_paging
 
+; This give a page table of 4GiB
 section .bss
 align 4096
 p4_table:
@@ -13,9 +14,9 @@ p4_table:
 p3_table:
     resb 4096
 p2_table:
-    resb 4096
+    resb 4096 * P2_COUNT ; 4
 p1_table:
-    resb 4096 * P1_COUNT
+    resb 4096 * P1_COUNT ; 2048
 
 section .text
 bits 32
@@ -82,9 +83,17 @@ setup_page_tables:
     or eax, 0b11
     mov [p4_table], eax
 
-    mov eax, p2_table
+    mov ecx, 0
+
+.map_p3:
+    mov eax, ecx
+    shl eax, 12
+    add eax, p2_table
     or eax, 0b11
-    mov [p3_table], eax
+    mov [p3_table + ecx * 8], eax
+    inc ecx
+    cmp ecx, P2_COUNT
+    jne .map_p3
 
     mov ecx, 0
 

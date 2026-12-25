@@ -2,16 +2,18 @@ use crate::{memory::multiboot_mem::MemoryMapEntry, println};
 use multiboot_mem::{MemoryMap, parse_memory_struct};
 
 mod addr_trans;
-mod frame_alloc;
+mod page_alloc;
 mod heap;
 mod multiboot_mem;
 
-pub use frame_alloc::{allocate_frame, free_frame, initialise_frame_alloc};
+pub use page_alloc::{allocate_physical_page, free_physical_page, page_alloc_init};
+pub use addr_trans::{addr_translation, map_page, unmap_page};
 pub use heap::{kernel_heap_allocator, kernel_heap_free};
 
-const MAPPED_LIMIT: u64 = 0x800000;
-const ONE_MIB_FLOOR: u64 = 0x100000;
-const MAX_RANGE: usize = 32;
+pub(super) const MAX_PHYS_MEM: u64 = 0x100000000;
+pub(super) const PAGE_SIZE: u64 = 4096;
+const TEN_MIB_FLOOR: u64 = 0xA00000;
+pub(super) const MAX_RANGE: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Range {
@@ -22,21 +24,21 @@ pub struct Range {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RangeList {
     pub ranges: [Range; MAX_RANGE],
-    pub len: usize
+    pub len: usize,
 }
 
 impl RangeList {
-    fn push(&mut self, range: Range){
+    fn push(&mut self, range: Range) {
         self.ranges[self.len] = range;
         self.len += 1;
     }
 }
 
-pub fn round_page_up (entry: u64) -> u64 {
+pub fn round_page_up(entry: u64) -> u64 {
     (entry + 4095) & !4095
 }
 
-pub fn round_page_down (entry: u64) -> u64 {
+pub fn round_page_down(entry: u64) -> u64 {
     entry & !4095
 }
 
@@ -48,13 +50,15 @@ pub fn get_kernel_end() -> u64 {
     return &raw const __kernel_end as u64;
 }
 
-pub fn parse_range(memory_array: &MemoryMap, kernel_end: u64, boot_info_end: u64) -> Option<RangeList> {
-    let highest_used = kernel_end.max(boot_info_end).max(ONE_MIB_FLOOR);
+pub fn parse_range(
+    memory_array: &MemoryMap,
+    kernel_end: u64,
+    boot_info_end: u64,
+) -> Option<RangeList> {
+    let highest_used = kernel_end.max(boot_info_end).max(TEN_MIB_FLOOR);
     let mut range_list = RangeList {
-        ranges: [Range {
-            start: 0, end: 0
-        }; MAX_RANGE],
-        len: 0
+        ranges: [Range { start: 0, end: 0 }; MAX_RANGE],
+        len: 0,
     };
     let base = round_page_up(highest_used);
 
@@ -66,20 +70,18 @@ pub fn parse_range(memory_array: &MemoryMap, kernel_end: u64, boot_info_end: u64
         }
 
         let start = round_page_up(highest_used.max(entry.base_addr));
-        let end = round_page_down(end_entry.min(MAPPED_LIMIT));
+        let end = round_page_down(end_entry.min(MAX_PHYS_MEM));
 
         if start >= end {
             continue;
         }
 
-        if range_list.len >= MAX_RANGE{
-            println!("Too many range. range_list.len >= MAPPED_LIMIT.");
+        if range_list.len >= MAX_RANGE {
+            println!("Too many range. range_list.len >= MAX_RANGE.");
             return None;
         }
 
-        range_list.push(Range{
-            start, end
-        });        
+        range_list.push(Range { start, end });
     }
 
     if range_list.len == 0 {
@@ -87,7 +89,7 @@ pub fn parse_range(memory_array: &MemoryMap, kernel_end: u64, boot_info_end: u64
         return None;
     }
 
-    return Some(range_list)
+    return Some(range_list);
 }
 
 pub fn get_range(multiboot_info: u64) -> Option<RangeList> {
