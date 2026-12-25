@@ -1,4 +1,7 @@
-use crate::println;
+use crate::{
+    memory::MAX_RANGE,
+    println,
+};
 
 const MULTIBOOT_TAG_TYPE_MMAP: u32 = 6;
 
@@ -11,11 +14,9 @@ pub struct MemoryMapEntry {
     pub reserved: u32,
 }
 
-const MAX_REGIONS: usize = 32;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemoryMap {
-    pub entry_array: [MemoryMapEntry; MAX_REGIONS],
+    pub entry_array: [MemoryMapEntry; MAX_RANGE],
     pub len: usize,
 }
 
@@ -33,13 +34,13 @@ impl MemoryMapEntry {
 impl MemoryMap {
     fn new() -> Self {
         MemoryMap {
-            entry_array: [MemoryMapEntry::new(); MAX_REGIONS],
+            entry_array: [MemoryMapEntry::new(); MAX_RANGE],
             len: 0,
         }
     }
 
     fn push(&mut self, entry: MemoryMapEntry) -> bool {
-        if self.len == MAX_REGIONS {
+        if self.len == MAX_RANGE {
             return false;
         }
 
