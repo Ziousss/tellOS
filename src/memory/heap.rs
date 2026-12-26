@@ -1,10 +1,13 @@
+use core::sync::atomic::Ordering::Relaxed;
+
 use crate::{
-    memory::{allocate_physical_page, free_physical_page, PAGE_SIZE}, println,
+    memory::{PAGE_SIZE, addr_translation, allocate_physical_page, free_physical_page, map_page, unmap_page}, println,
 };
 use spin::Mutex;
 
 const MAX_HEAP_PAGES: usize = 10;
 const MAX_BLOCK: usize = 256;
+const VIRT_HEAP_START: u64 = 0x1_0000_0000;
 
 #[derive(Clone, Copy)]
 struct Block {
@@ -16,20 +19,22 @@ struct Block {
 
 #[derive(Clone, Copy)]
 struct PageState {
-    page_base: u64,
+    phys_page_base: u64,
+    virt_page_base: u64,
     active: bool,
     block_counter: usize,
     blocks: [Block; MAX_BLOCK],
 }
 
 impl PageState {
-    fn new(base: u64, alignment: u64) -> Self {
+    fn new(phys_base: u64, virt_base: u64, alignment: u64) -> Self {
         Self {
-            page_base: base,
+            phys_page_base: phys_base,
+            virt_page_base: virt_base,
             active: true,
             block_counter: 1,
             blocks: [Block {
-                start_addr: base,
+                start_addr: virt_base,
                 length: 4096,
                 allocated: false,
                 alignment: alignment,
@@ -57,7 +62,8 @@ struct HeapState {
 static HEAP: Mutex<HeapState> = Mutex::new(HeapState {
     page_counter: 0,
     pages: [PageState {
-        page_base: 0,
+        phys_page_base: 0,
+        virt_page_base: 0,
         active: false,
         block_counter: 0,
         blocks: [Block {
@@ -95,14 +101,30 @@ pub fn kernel_heap_allocator(requested_size: u64, alignment: u64) -> Option<u64>
         return None;
     }
 
+    let mut slot = 0;
+    for i in 0..MAX_HEAP_PAGES {
+        if !heap.pages[i].active {
+            slot = i;
+            break;
+        }
+    }
+
+    let virt_heap_addr = VIRT_HEAP_START + slot as u64 * PAGE_SIZE;
     let Some(new_page) = allocate_physical_page() else {
         println!("allocate_physical_page failed in kernel_heap_allocator.");
         return None;
     };
 
-    let index = heap.page_counter;
+    if map_page(virt_heap_addr, new_page).is_err() {
+        println!("Issue with the mapping of heap page in the allocator.");
+        if free_physical_page(new_page).is_err() {
+            println!("Could not free the allocated new_page after failure of map_page.");
+        }
+        return None;
+    }
+
     heap.page_counter += 1;
-    heap.pages[index] = PageState::new(new_page, alignment);
+    heap.pages[slot] = PageState::new(new_page, virt_heap_addr, alignment);
 
     if let Some(block_address) = find_free_block(&mut heap, requested_size, alignment) {
         return Some(block_address);
@@ -114,7 +136,7 @@ pub fn kernel_heap_allocator(requested_size: u64, alignment: u64) -> Option<u64>
 
 // Returns the address of an available block of this size or None if not found.
 fn find_free_block(heap: &mut HeapState, req_size: u64, alignment: u64) -> Option<u64> {
-    for page_index in 0..heap.page_counter {
+    for page_index in 0..MAX_HEAP_PAGES {
         let page = &mut heap.pages[page_index];
 
         if !page.active {
@@ -196,8 +218,12 @@ pub fn kernel_heap_free(address: u64) -> Result<(), &'static str> {
     let mut heap = HEAP.lock();
 
     let mut tmp_index: Option<usize> = None;
-    for i in 0..heap.page_counter {
-        if heap.pages[i].page_base + 4096 > address && heap.pages[i].page_base <= address {
+    for i in 0..MAX_HEAP_PAGES {
+        if heap.pages[i].active == false {
+            continue;
+        }
+
+        if heap.pages[i].virt_page_base + 4096 > address && heap.pages[i].virt_page_base <= address {
             tmp_index = Some(i);
             break;
         }
@@ -226,19 +252,58 @@ pub fn kernel_heap_free(address: u64) -> Result<(), &'static str> {
         return Err("Address unaligned.");
     }
 
-    let cur_page: &mut PageState = &mut heap.pages[page_index];
+    let virt_page_base = heap.pages[page_index].virt_page_base;
+    let expected_phys_base = heap.pages[page_index].phys_page_base;
 
-    if !cur_page.blocks[block_index].allocated {
-        return Err("This block is not yet allocated so cannot be freed.");
+    if addr_translation(virt_page_base) != Some(expected_phys_base) {
+        return Err("Heap page translation does not match its stored physical page.");
     }
 
-    cur_page.blocks[block_index].allocated = false;
+    let free_page_size = {
+        let cur_page = &mut heap.pages[page_index];
 
-    // This loop handles the consolidation.
-    //
-    // It goes through the nearby blocks of the one being freed
-    // and then checks if they are already free. If so, we consolidate
-    // and start again for new blocks. If not, end the loop.
+        if !cur_page.blocks[block_index].allocated {
+            return Err("This block is not yet allocated so cannot be freed.");
+        }
+
+        cur_page.blocks[block_index].allocated = false;
+        heap_consolidate(block_index, cur_page);
+
+        let mut free_size = 0;
+        for block in 0..cur_page.block_counter {
+            if !cur_page.blocks[block].allocated {
+                free_size += cur_page.blocks[block].length;
+            }
+        }
+
+        free_size
+    };
+
+    let is_last_page = heap.page_counter == 1;
+    if free_page_size != PAGE_SIZE || is_last_page {
+        return Ok(());
+    }
+
+    // Page is empty, we can free it.
+    let unmapped_phys_base = unmap_page(virt_page_base).map_err(|_| "Could not unmap the heap page.")?;
+    heap.pages[page_index].active = false;
+    heap.page_counter -= 1;
+
+    if unmapped_phys_base != expected_phys_base {
+        return Err("Unmapped physical page does not match the stored physical page.")
+    }
+
+    free_physical_page(unmapped_phys_base).map_err(|_| "Could not free the heap's physical page.")?;
+
+    Ok(())
+}
+
+// This loop handles the consolidation.
+//
+// It goes through the nearby blocks of the one being freed
+// and then checks if they are already free. If so, we consolidate
+// and start again for new blocks. If not, end the loop.
+fn heap_consolidate(block_index: usize, cur_page: &mut PageState) {
     let mut current_index = block_index;
     loop {
         let current = cur_page.blocks[current_index];
@@ -285,29 +350,4 @@ pub fn kernel_heap_free(address: u64) -> Result<(), &'static str> {
             break;
         }
     }
-
-    let mut free_page_size = 0;
-
-    for i in 0..cur_page.block_counter {
-        if !cur_page.blocks[i].allocated {
-            free_page_size += cur_page.blocks[i].length;
-        }
-    }
-
-    let is_last_page = heap.page_counter == 1;
-    if free_page_size != PAGE_SIZE || is_last_page {
-        return Ok(());
-    }
-
-    // page is empty, we can free it.
-    if free_physical_page(heap.pages[page_index].page_base).is_err() {
-        return Err("Could not free an empty physical page.");
-    }
-
-    for index in page_index..(heap.page_counter - 1) {
-        heap.pages[index] = heap.pages[index + 1];
-    }
-    heap.page_counter -= 1;
-
-    Ok(())
 }
